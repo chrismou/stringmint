@@ -122,6 +122,9 @@ final readonly class PermutationGenerator implements UniqueStringGeneratorInterf
         $ceiling = $this->lengthPolicy->escalationCeiling($this->keyspace);
         $currentLength = $startLength;
 
+        // Reject a start beyond the keyspace ceiling up front; the loop below would never run for it.
+        $this->keyspace->capacityForLength($startLength);
+
         while ($currentLength <= $ceiling) {
             $capacity = $this->keyspace->capacityForLength($currentLength);
 

@@ -42,7 +42,7 @@ Credit to Gemini AI for doing the maths for me.
 | Retry behaviour | Zero retries | Retries grow as the pool fills |
 | Exhaustion detection | Exact: counter reaches capacity | Inferred: `maximumAttemptsPerLength` consecutive collisions |
 | Predictability | Unpredictable without the secret | Unpredictable (CSPRNG) |
-| Length limit | `2^62` keyspace (10 chars with the default 66-char alphabet) | None |
+| Length limit | `2^62` keyspace (10 chars with the default 66-char alphabet) | None beyond the configured `maximumLength` |
 
 Both strategies implement `UniqueStringGeneratorInterface`, so consumers depend on the interface and swap
 strategies in the DI container.
@@ -176,10 +176,11 @@ When `maximumLength` is not configured:
 
 - `PermutationGenerator` caps both methods at `Keyspace::largestSupportedLength()` (10 chars for
   the default 66-char alphabet).
-- `RandomGenerator::generate()` accepts any length. `generateWithAutoLengthIncrement()` still stops
-  escalating at `Keyspace::largestSupportedLength()` so that it always terminates; set
-  `maximumLength` to escalate further. A starting length already beyond that default is tried on
-  its own without escalating.
+- `RandomGenerator::generate()` accepts any length override, so `maximumLength` is the only upper
+  bound. Configure one (or validate the value yourself) before passing a length that comes from
+  user input: an unbounded length is an unbounded amount of work and memory.
+- `RandomGenerator::generateWithAutoLengthIncrement()` throws `InvalidLengthException`. It has no
+  keyspace ceiling to stop at, so it requires a `maximumLength`.
 
 ### Capacity table (included alphabets)
 
@@ -197,16 +198,17 @@ When `maximumLength` is not configured:
 | 10 | 1.57 quintillion | 839 quadrillion | 3.66 quadrillion | 1.15 quintillion |
 
 Length 10 is the largest supported for `UrlSafe`, `Alphanumeric` and `Base64Url`: 11 characters
-would exceed the shared `2^62` ceiling. `LowercaseAlphanumeric` also supports length 11
+would exceed the `2^62` ceiling. `LowercaseAlphanumeric` also supports length 11
 (132 quadrillion). `PermutationGenerator` rejects longer lengths with `InvalidLengthException`.
 
 The ceiling exists because the permutation needs the capacity as a native integer.
 `RandomGenerator` builds each string symbol by symbol, so it has no such limit:
 
 ```php
-$generator = new RandomGenerator(new LengthPolicy(defaultLength: 24), $existenceChecker);
+$generator = new RandomGenerator(new LengthPolicy(defaultLength: 24, maximumLength: 40), $existenceChecker);
 $generator->generate();   // 24 characters
 $generator->generate(40); // 40 characters
+$generator->generate(41); // InvalidLengthException
 ```
 
 The counter table stores one row per `(counter name, length)`. Any length works immediately
@@ -376,7 +378,7 @@ $checker = new CallableExistenceChecker(
 |---|---|---|
 | `StringMintExceptionInterface` | interface | Marker; catch this to handle any package exception |
 | `InvalidAlphabetException` | `\InvalidArgumentException` | Invalid character set (invalid UTF-8, fewer than two or duplicate characters; non-unreserved characters for URL-safe alphabets) |
-| `InvalidLengthException` | `\InvalidArgumentException` | Bad length: policy construction, override, keyspace ceiling (`PermutationGenerator` only) |
+| `InvalidLengthException` | `\InvalidArgumentException` | Bad length: policy construction, override, keyspace ceiling (`PermutationGenerator`), auto-increment without a `maximumLength` (`RandomGenerator`) |
 | `InvalidTableNameException` | `\InvalidArgumentException` | Table/column name fails identifier validation |
 | `UnableToGenerateUniqueStringException` | `\RuntimeException` | Base: generation failed |
 | `KeyspaceExhaustedException` | above | Exact or inferred exhaustion; exposes `length()` |

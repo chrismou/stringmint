@@ -26,12 +26,11 @@ use Random\Randomizer;
  *
  * Candidates are built one symbol at a time, so no capacity integer is ever computed and the
  * 2^62 keyspace ceiling that binds PermutationGenerator does not limit the length here.
- * The ceiling only supplies the default escalation limit for generateWithAutoLengthIncrement()
- * when the LengthPolicy has no maximum.
+ * With no ceiling to fall back on, the LengthPolicy's maximum length is the only upper bound:
+ * generateWithAutoLengthIncrement() requires one, and generate() accepts any override without one.
  */
 final readonly class RandomGenerator implements UniqueStringGeneratorInterface
 {
-    private Keyspace $keyspace;
     private Randomizer $resolvedRandomizer;
 
     /**
@@ -51,7 +50,9 @@ final readonly class RandomGenerator implements UniqueStringGeneratorInterface
             );
         }
 
-        $this->keyspace = new Keyspace($alphabet);
+        // Constructed only for its alphabet validation; the capacity maths is not needed here.
+        new Keyspace($alphabet);
+
         $this->resolvedRandomizer = $randomizer ?? new Randomizer();
     }
 
@@ -73,17 +74,23 @@ final readonly class RandomGenerator implements UniqueStringGeneratorInterface
      * Generates a unique string starting at $length characters, escalating to $length + 1, +2, ...
      * when maximumAttemptsPerLength consecutive collisions occur.
      *
-     * Escalation stops at the configured maximum length. Without one it stops at the keyspace's
-     * largest supported length (the same default as PermutationGenerator), so escalation always
-     * terminates; a starting length already beyond that is attempted on its own without escalating.
+     * Escalation stops at the LengthPolicy's maximum length, which is required: this strategy has
+     * no keyspace ceiling, so without a maximum the escalation would have nowhere to stop.
      *
-     * @throws KeyspaceExhaustedException when every length up to the ceiling is exhausted (inferred)
-     * @throws InvalidLengthException for overrides below 1 or beyond the configured maximum
+     * @throws KeyspaceExhaustedException when every length up to the maximum is exhausted (inferred)
+     * @throws InvalidLengthException when no maximum length is configured, or for overrides below 1
+     *                                or beyond the configured maximum
      */
     public function generateWithAutoLengthIncrement(?int $length = null): string
     {
+        $ceiling = $this->lengthPolicy->maximumLength();
+        if ($ceiling === null) {
+            throw new InvalidLengthException(
+                'RandomGenerator::generateWithAutoLengthIncrement() requires a LengthPolicy with a maximum length.',
+            );
+        }
+
         $startLength = $this->lengthPolicy->resolveLength($length);
-        $ceiling = max($startLength, $this->lengthPolicy->escalationCeiling($this->keyspace));
         $currentLength = $startLength;
 
         while ($currentLength <= $ceiling) {

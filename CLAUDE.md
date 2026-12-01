@@ -56,8 +56,8 @@ Everything hangs off two generators that implement `UniqueStringGeneratorInterfa
 Supporting pieces, each in its own namespace under `src/`:
 
 - **`Keyspace`** owns the capacity maths (`|alphabet|^length`) and the `2^62` ceiling that bounds
-  `PermutationGenerator` lengths. `RandomGenerator` accepts any length and only borrows
-  `largestSupportedLength()` as its default auto-increment ceiling. `Keyspace` refuses to run on 32-bit PHP.
+  `PermutationGenerator` lengths. `RandomGenerator` accepts any length, bounded only by the policy's maximum,
+  which its auto-increment requires. `Keyspace` refuses to run on 32-bit PHP.
 - **`LengthPolicy`** is the default length plus optional maximum; it resolves per-call overrides and
   the escalation ceiling for auto-increment.
 - **`Alphabet/`**: `AlphabetInterface` (`size()`, `characterAt()`, `isReserved()`) with
