@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Chrismou\StringMint;
 
+use Chrismou\StringMint\Exception\InvalidLengthException;
 use Chrismou\StringMint\Exception\KeyspaceExhaustedException;
 
 /**
@@ -25,8 +26,10 @@ interface UniqueStringGeneratorInterface
     /**
      * Generates a unique string starting at $length characters (default: the configured length),
      * automatically moving to $length + 1, + 2, ... when a length is exhausted, up to the
-     * configured maximum length (or the keyspace ceiling when no maximum is set).
+     * configured maximum length. Without one, PermutationGenerator stops at the keyspace's largest
+     * supported length and RandomGenerator, which has no keyspace ceiling, refuses to escalate.
      *
+     * @throws InvalidLengthException when the strategy needs a maximum length and none is configured
      * @throws KeyspaceExhaustedException when every length up to the ceiling is exhausted
      */
     public function generateWithAutoLengthIncrement(?int $length = null): string;

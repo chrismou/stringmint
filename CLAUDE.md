@@ -9,8 +9,10 @@ Its headline strategy walks a keyed Feistel permutation of the whole keyspace dr
 counter, so strings are unique by construction with no existence check or retry. A second,
 probabilistic strategy (random + existence check) is included for setups without a counter table.
 
-The package has no tagged release yet. Until 1.0.0 is tagged, backwards compatibility is not a concern:
-delete old APIs rather than deprecating them.
+The package is pre-1.0, with releases tagged `0.y.z` (no `v` prefix). Until 1.0.0, backwards
+compatibility is not guaranteed: delete old APIs rather than deprecating them. Breaking changes bump the
+minor version (`0.1.0` to `0.2.0`), everything else the patch version. Keep public method signatures
+stable where reasonable, since the README tells users they can rely on them.
 
 ## Commands
 
@@ -55,8 +57,9 @@ Everything hangs off two generators that implement `UniqueStringGeneratorInterfa
 
 Supporting pieces, each in its own namespace under `src/`:
 
-- **`Keyspace`** owns the capacity maths (`|alphabet|^length`) and the shared `2^62` ceiling that
-  both strategies respect. It refuses to run on 32-bit PHP.
+- **`Keyspace`** owns the capacity maths (`|alphabet|^length`) and the `2^62` ceiling that bounds
+  `PermutationGenerator` lengths. `RandomGenerator` accepts any length, bounded only by the policy's maximum,
+  which its auto-increment requires. `Keyspace` refuses to run on 32-bit PHP.
 - **`LengthPolicy`** is the default length plus optional maximum; it resolves per-call overrides and
   the escalation ceiling for auto-increment.
 - **`Alphabet/`**: `AlphabetInterface` (`size()`, `characterAt()`, `isReserved()`) with
@@ -105,5 +108,6 @@ permutation tweak.
 - Use a plain hyphen `-` in all text; never Unicode dashes.
 - `plans/` holds dated design docs written by the planning pipeline and is kept for audit. New plans
   follow `YYYYMMDD-slug.md`.
-- README.md and CHANGELOG.md (Keep a Changelog, single `[Unreleased]` section) document the public
-  API and must be updated alongside API changes.
+- README.md and CHANGELOG.md document the public API and must be updated alongside API changes.
+  CHANGELOG.md follows Keep a Changelog: new entries go under `[Unreleased]`, which becomes a dated
+  `[x.y.z]` section (with a compare link at the bottom of the file) when that version is tagged.

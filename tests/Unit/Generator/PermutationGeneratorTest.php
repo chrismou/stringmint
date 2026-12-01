@@ -286,6 +286,20 @@ final class PermutationGeneratorTest extends TestCase
     }
 
     #[Test]
+    public function testGenerateWithAutoLengthIncrementOverrideBeyondKeyspaceCeilingThrowsInvalidLengthException(): void
+    {
+        $gen = new PermutationGenerator(
+            new LengthPolicy(4), // no maximum, so the override is only caught by the keyspace ceiling
+            new InMemoryCounterStore(),
+            new IdentityPermutation(),
+            new UrlSafe(),
+        );
+
+        $this->expectException(InvalidLengthException::class);
+        $gen->generateWithAutoLengthIncrement(11);
+    }
+
+    #[Test]
     public function testMaximumLengthBeyondKeyspaceCeilingThrowsInvalidLengthExceptionInConstructor(): void
     {
         $this->expectException(InvalidLengthException::class);

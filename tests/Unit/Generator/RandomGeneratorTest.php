@@ -164,25 +164,13 @@ final class RandomGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function testGenerateWithAutoLengthIncrementThrowsForRangeWhenKeyspaceCeilingIsReachedWithNoConfiguredMax(): void
+    public function testGenerateWithAutoLengthIncrementThrowsInvalidLengthExceptionWithNoConfiguredMax(): void
     {
-        // 2-char alphabet, largestSupportedLength = 62. Set starting length = 61.
-        $alwaysExists = new CallableExistenceChecker(fn () => true);
-        $alphabet = new Generic('ab');
-        $gen = new RandomGenerator(
-            new LengthPolicy(61), // no max -> ceiling = 62
-            $alwaysExists,
-            $alphabet,
-            1,
-        );
-        $e = null;
-        try {
-            $gen->generateWithAutoLengthIncrement();
-        } catch (KeyspaceExhaustedException $caught) {
-            $e = $caught;
-        }
-        $this->assertNotNull($e);
-        $this->assertNull($e->length());
+        $gen = self::makeRandom(defaultLength: 4);
+
+        $this->expectException(InvalidLengthException::class);
+        $this->expectExceptionMessage('requires a LengthPolicy with a maximum length');
+        $gen->generateWithAutoLengthIncrement();
     }
 
     // --- path hazards ---
@@ -229,25 +217,43 @@ final class RandomGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function testGenerate11With66CharAlphabetThrowsInvalidLengthExceptionBecauseItExceeds2To62(): void
+    public function testGenerateWithOverrideBeyondThePermutationKeyspaceCeilingReturnsThatLength(): void
     {
+        // 66^11 exceeds 2^62, which only matters to PermutationGenerator.
         $gen = self::makeRandom(defaultLength: 4);
-        $this->expectException(InvalidLengthException::class);
-        $gen->generate(11);
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9\\-._~]{11}$/', $gen->generate(11));
+        $this->assertSame(64, strlen($gen->generate(64)));
     }
 
     #[Test]
-    public function testDefaultLengthBeyondKeyspaceCeilingThrowsInvalidLengthExceptionInConstructor(): void
+    public function testDefaultLengthBeyondThePermutationKeyspaceCeilingIsAccepted(): void
     {
-        $this->expectException(InvalidLengthException::class);
-        self::makeRandom(defaultLength: 11);
+        $gen = self::makeRandom(defaultLength: 32);
+        $this->assertSame(32, strlen($gen->generate()));
     }
 
     #[Test]
-    public function testMaximumLengthBeyondKeyspaceCeilingThrowsInvalidLengthExceptionInConstructor(): void
+    public function testGenerateWithOverrideAboveALongMaximumLengthThrowsInvalidLengthException(): void
     {
+        $gen = self::makeRandom(defaultLength: 4, maxLength: 32);
+        $this->assertSame(32, strlen($gen->generate(32)));
         $this->expectException(InvalidLengthException::class);
-        self::makeRandom(defaultLength: 4, maxLength: 11);
+        $gen->generate(33);
+    }
+
+    #[Test]
+    public function testGenerateWithAutoLengthIncrementEscalatesBeyondThePermutationKeyspaceCeilingUpToTheMaximumLength(): void
+    {
+        // Reject everything shorter than 65 symbols; the 2-char alphabet's permutation ceiling is 62.
+        // Generic reserves nothing, so the single attempt per length always reaches the checker.
+        $gen = new RandomGenerator(
+            new LengthPolicy(62, 65),
+            new CallableExistenceChecker(fn (string $candidate): bool => strlen($candidate) < 65),
+            new Generic('ab'),
+            1,
+        );
+
+        $this->assertSame(65, strlen($gen->generateWithAutoLengthIncrement()));
     }
 
     #[Test]

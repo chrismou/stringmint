@@ -55,8 +55,8 @@ final readonly class LengthPolicy
      *
      * Returns the default when $override is null. Rejects $override < 1 and,
      * when a maximum is configured, $override > maximumLength.
-     * A large override with no configured maximum is accepted here; the keyspace ceiling
-     * (enforced by Keyspace::capacityForLength()) applies instead.
+     * A large override with no configured maximum is accepted here; PermutationGenerator then
+     * applies the keyspace ceiling (Keyspace::capacityForLength()), RandomGenerator has no ceiling.
      *
      * @throws InvalidLengthException when the override is out of range
      */
