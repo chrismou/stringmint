@@ -229,25 +229,68 @@ final class RandomGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function testGenerate11With66CharAlphabetThrowsInvalidLengthExceptionBecauseItExceeds2To62(): void
+    public function testGenerateWithOverrideBeyondThePermutationKeyspaceCeilingReturnsThatLength(): void
     {
+        // 66^11 exceeds 2^62, which only matters to PermutationGenerator.
         $gen = self::makeRandom(defaultLength: 4);
-        $this->expectException(InvalidLengthException::class);
-        $gen->generate(11);
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9\\-._~]{11}$/', $gen->generate(11));
+        $this->assertSame(64, strlen($gen->generate(64)));
     }
 
     #[Test]
-    public function testDefaultLengthBeyondKeyspaceCeilingThrowsInvalidLengthExceptionInConstructor(): void
+    public function testDefaultLengthBeyondThePermutationKeyspaceCeilingIsAccepted(): void
     {
-        $this->expectException(InvalidLengthException::class);
-        self::makeRandom(defaultLength: 11);
+        $gen = self::makeRandom(defaultLength: 32);
+        $this->assertSame(32, strlen($gen->generate()));
     }
 
     #[Test]
-    public function testMaximumLengthBeyondKeyspaceCeilingThrowsInvalidLengthExceptionInConstructor(): void
+    public function testGenerateWithOverrideAboveALongMaximumLengthThrowsInvalidLengthException(): void
     {
+        $gen = self::makeRandom(defaultLength: 4, maxLength: 32);
+        $this->assertSame(32, strlen($gen->generate(32)));
         $this->expectException(InvalidLengthException::class);
-        self::makeRandom(defaultLength: 4, maxLength: 11);
+        $gen->generate(33);
+    }
+
+    #[Test]
+    public function testGenerateWithAutoLengthIncrementEscalatesBeyondThePermutationKeyspaceCeilingUpToTheMaximumLength(): void
+    {
+        // Reject everything shorter than 13 symbols; the 66-char alphabet's permutation ceiling is 10.
+        $gen = new RandomGenerator(
+            new LengthPolicy(10, 13),
+            new CallableExistenceChecker(fn (string $candidate): bool => strlen($candidate) < 13),
+            new UrlSafe(),
+            1,
+        );
+
+        $this->assertSame(13, strlen($gen->generateWithAutoLengthIncrement()));
+    }
+
+    #[Test]
+    public function testGenerateWithAutoLengthIncrementDoesNotEscalateWhenStartingBeyondTheKeyspaceCeilingWithNoConfiguredMax(): void
+    {
+        /** @var list<int> $attemptedLengths */
+        $attemptedLengths = [];
+        $gen = new RandomGenerator(
+            new LengthPolicy(20), // no max, and 20 is already past the default ceiling of 10
+            new CallableExistenceChecker(function (string $candidate) use (&$attemptedLengths): bool {
+                $attemptedLengths[] = strlen($candidate);
+
+                return true;
+            }),
+            new UrlSafe(),
+            2,
+        );
+
+        try {
+            $gen->generateWithAutoLengthIncrement();
+            $this->fail('Expected KeyspaceExhaustedException.');
+        } catch (KeyspaceExhaustedException $e) {
+            $this->assertNull($e->length()); // forRange
+        }
+
+        $this->assertSame([20, 20], $attemptedLengths);
     }
 
     #[Test]

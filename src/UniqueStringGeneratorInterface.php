@@ -25,7 +25,7 @@ interface UniqueStringGeneratorInterface
     /**
      * Generates a unique string starting at $length characters (default: the configured length),
      * automatically moving to $length + 1, + 2, ... when a length is exhausted, up to the
-     * configured maximum length (or the keyspace ceiling when no maximum is set).
+     * configured maximum length (or the keyspace's largest supported length when no maximum is set).
      *
      * @throws KeyspaceExhaustedException when every length up to the ceiling is exhausted
      */

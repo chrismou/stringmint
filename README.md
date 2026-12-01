@@ -42,7 +42,7 @@ Credit to Gemini AI for doing the maths for me.
 | Retry behaviour | Zero retries | Retries grow as the pool fills |
 | Exhaustion detection | Exact: counter reaches capacity | Inferred: `maximumAttemptsPerLength` consecutive collisions |
 | Predictability | Unpredictable without the secret | Unpredictable (CSPRNG) |
-| Keyspace limit | `2^62` (10 chars with the default 66-char alphabet) | Same ceiling for consistency |
+| Length limit | `2^62` keyspace (10 chars with the default 66-char alphabet) | None |
 
 Both strategies implement `UniqueStringGeneratorInterface`, so consumers depend on the interface and swap
 strategies in the DI container.
@@ -164,7 +164,7 @@ $generator->generateWithAutoLengthIncrement(4); // start at 4, increase length a
   `KeyspaceExhaustedException` when that length is full. Use this when you set a long enough
   length that exhaustion is not a realistic concern.
 - `generateWithAutoLengthIncrement()` - opt-in escalation. Moves to `length + 1` when a length
-  is exhausted, up to `maximumLength` (or no limit if `null`). Use this for apps that start at a short length and grow
+  is exhausted, up to `maximumLength`. Use this for apps that start at a short length and grow
   over time.
 
 **Important:** `maximumLength` also acts as a guard against per-call overrides. A `generate(9)`
@@ -172,25 +172,42 @@ against `LengthPolicy(4, 8)` throws `InvalidLengthException` immediately, preven
 out-of-bounds strings for a `VARCHAR(8)` column. Lengths count characters, so with a multibyte
 custom alphabet size the column in characters (or bytes times the longest character).
 
-When `maximumLength` is not configured, both methods cap at `Keyspace::largestSupportedLength()`
-(10 chars for the default 66-char alphabet).
+When `maximumLength` is not configured:
 
-### Capacity table (included 66-char url-safe alphabet)
+- `PermutationGenerator` caps both methods at `Keyspace::largestSupportedLength()` (10 chars for
+  the default 66-char alphabet).
+- `RandomGenerator::generate()` accepts any length. `generateWithAutoLengthIncrement()` still stops
+  escalating at `Keyspace::largestSupportedLength()` so that it always terminates; set
+  `maximumLength` to escalate further. A starting length already beyond that default is tried on
+  its own without escalating.
 
-| Length | Capacity | Largest supported? |
-|---|---|---|
-| 2 | 4,356 | - |
-| 3 | 287,496 | - |
-| 4 | 18,974,736 | - |
-| 5 | 1,252,332,576 | - |
-| 6 | 82,653,950,016 | - |
-| 7 | 5.46 trillion | - |
-| 8 | 360 trillion | - |
-| 9 | 23.8 quadrillion | - |
-| 10 | 1.57 quintillion | yes (shared `2^62` ceiling) |
+### Capacity table (included alphabets)
 
-Lengths 11+ exceed `2^62` with this alphabet and are rejected by `InvalidLengthException`.
-The ceiling applies to both strategies.
+| Length | `UrlSafe` (66) | `Alphanumeric` (62) | `LowercaseAlphanumeric` (36) | `Base64Url` (64) |
+|---|---|---|---|---|
+| 1 | 66 | 62 | 36 | 64 |
+| 2 | 4,356 | 3,844 | 1,296 | 4,096 |
+| 3 | 287,496 | 238,328 | 46,656 | 262,144 |
+| 4 | 18,974,736 | 14,776,336 | 1,679,616 | 16,777,216 |
+| 5 | 1,252,332,576 | 916,132,832 | 60,466,176 | 1,073,741,824 |
+| 6 | 82,653,950,016 | 56,800,235,584 | 2,176,782,336 | 68,719,476,736 |
+| 7 | 5.46 trillion | 3.52 trillion | 78,364,164,096 | 4.40 trillion |
+| 8 | 360 trillion | 218 trillion | 2.82 trillion | 281 trillion |
+| 9 | 23.8 quadrillion | 13.5 quadrillion | 102 trillion | 18.0 quadrillion |
+| 10 | 1.57 quintillion | 839 quadrillion | 3.66 quadrillion | 1.15 quintillion |
+
+Length 10 is the largest supported for `UrlSafe`, `Alphanumeric` and `Base64Url`: 11 characters
+would exceed the shared `2^62` ceiling. `LowercaseAlphanumeric` also supports length 11
+(132 quadrillion). `PermutationGenerator` rejects longer lengths with `InvalidLengthException`.
+
+The ceiling exists because the permutation needs the capacity as a native integer.
+`RandomGenerator` builds each string symbol by symbol, so it has no such limit:
+
+```php
+$generator = new RandomGenerator(new LengthPolicy(defaultLength: 24), $existenceChecker);
+$generator->generate();   // 24 characters
+$generator->generate(40); // 40 characters
+```
 
 The counter table stores one row per `(counter name, length)`. Any length works immediately
 without further schema changes.
@@ -359,7 +376,7 @@ $checker = new CallableExistenceChecker(
 |---|---|---|
 | `StringMintExceptionInterface` | interface | Marker; catch this to handle any package exception |
 | `InvalidAlphabetException` | `\InvalidArgumentException` | Invalid character set (invalid UTF-8, fewer than two or duplicate characters; non-unreserved characters for URL-safe alphabets) |
-| `InvalidLengthException` | `\InvalidArgumentException` | Bad length: policy construction, override, keyspace ceiling |
+| `InvalidLengthException` | `\InvalidArgumentException` | Bad length: policy construction, override, keyspace ceiling (`PermutationGenerator` only) |
 | `InvalidTableNameException` | `\InvalidArgumentException` | Table/column name fails identifier validation |
 | `UnableToGenerateUniqueStringException` | `\RuntimeException` | Base: generation failed |
 | `KeyspaceExhaustedException` | above | Exact or inferred exhaustion; exposes `length()` |

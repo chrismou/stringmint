@@ -6,6 +6,7 @@ namespace Chrismou\StringMint\Generator;
 
 use Chrismou\StringMint\Alphabet\AlphabetInterface;
 use Chrismou\StringMint\Alphabet\UrlSafe;
+use Chrismou\StringMint\Exception\InvalidAlphabetException;
 use Chrismou\StringMint\Exception\InvalidLengthException;
 use Chrismou\StringMint\Exception\KeyspaceExhaustedException;
 use Chrismou\StringMint\Existence\ExistenceCheckerInterface;
@@ -23,8 +24,10 @@ use Random\Randomizer;
  * collisions, which may happen on a merely crowded pool. Raising maximumAttemptsPerLength,
  * using generateWithAutoLengthIncrement(), or switching to PermutationGenerator are the mitigations.
  *
- * The same keyspace ceiling (Keyspace::MAXIMUM_CAPACITY = 2^62) applies to this strategy for
- * consistency; a pool of 2^62 strings is a practical bound that never needs escalation past it.
+ * Candidates are built one symbol at a time, so no capacity integer is ever computed and the
+ * 2^62 keyspace ceiling that binds PermutationGenerator does not limit the length here.
+ * The ceiling only supplies the default escalation limit for generateWithAutoLengthIncrement()
+ * when the LengthPolicy has no maximum.
  */
 final readonly class RandomGenerator implements UniqueStringGeneratorInterface
 {
@@ -33,7 +36,7 @@ final readonly class RandomGenerator implements UniqueStringGeneratorInterface
 
     /**
      * @throws InvalidArgumentException when maximumAttemptsPerLength < 1
-     * @throws InvalidLengthException when the default or maximum length exceeds the keyspace ceiling
+     * @throws InvalidAlphabetException when the alphabet reports fewer than two symbols
      */
     public function __construct(
         private LengthPolicy $lengthPolicy,
@@ -49,13 +52,6 @@ final readonly class RandomGenerator implements UniqueStringGeneratorInterface
         }
 
         $this->keyspace = new Keyspace($alphabet);
-
-        // Eagerly validate that the configured lengths are within the keyspace ceiling.
-        $this->keyspace->capacityForLength($lengthPolicy->defaultLength());
-        if ($lengthPolicy->maximumLength() !== null) {
-            $this->keyspace->capacityForLength($lengthPolicy->maximumLength());
-        }
-
         $this->resolvedRandomizer = $randomizer ?? new Randomizer();
     }
 
@@ -66,35 +62,31 @@ final readonly class RandomGenerator implements UniqueStringGeneratorInterface
      * to a longer length.
      *
      * @throws KeyspaceExhaustedException (inferred) after maximumAttemptsPerLength consecutive collisions
-     * @throws InvalidLengthException for overrides beyond the keyspace ceiling or configured maximum
+     * @throws InvalidLengthException for overrides below 1 or beyond the configured maximum
      */
     public function generate(?int $length = null): string
     {
-        $resolvedLength = $this->lengthPolicy->resolveLength($length);
-
-        // Validate against the keyspace ceiling (may throw InvalidLengthException).
-        $this->keyspace->capacityForLength($resolvedLength);
-
-        return $this->tryAtLength($resolvedLength);
+        return $this->tryAtLength($this->lengthPolicy->resolveLength($length));
     }
 
     /**
      * Generates a unique string starting at $length characters, escalating to $length + 1, +2, ...
      * when maximumAttemptsPerLength consecutive collisions occur.
      *
+     * Escalation stops at the configured maximum length. Without one it stops at the keyspace's
+     * largest supported length (the same default as PermutationGenerator), so escalation always
+     * terminates; a starting length already beyond that is attempted on its own without escalating.
+     *
      * @throws KeyspaceExhaustedException when every length up to the ceiling is exhausted (inferred)
-     * @throws InvalidLengthException for overrides beyond the keyspace ceiling or configured maximum
+     * @throws InvalidLengthException for overrides below 1 or beyond the configured maximum
      */
     public function generateWithAutoLengthIncrement(?int $length = null): string
     {
         $startLength = $this->lengthPolicy->resolveLength($length);
-        $ceiling = $this->lengthPolicy->escalationCeiling($this->keyspace);
+        $ceiling = max($startLength, $this->lengthPolicy->escalationCeiling($this->keyspace));
         $currentLength = $startLength;
 
         while ($currentLength <= $ceiling) {
-            // Validate ceiling at each step.
-            $this->keyspace->capacityForLength($currentLength);
-
             try {
                 return $this->tryAtLength($currentLength);
             } catch (KeyspaceExhaustedException) {

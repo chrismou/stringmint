@@ -12,8 +12,9 @@ use RuntimeException;
 /**
  * Per-length capacity maths for a given alphabet.
  *
- * This is the single shared ceiling for both generator strategies: a length whose capacity exceeds
- * MAXIMUM_CAPACITY (2^62) is rejected regardless of which strategy is used.
+ * A length whose capacity exceeds MAXIMUM_CAPACITY (2^62) cannot be permuted, so PermutationGenerator
+ * rejects it. RandomGenerator never computes a capacity and accepts longer lengths; it only uses
+ * largestSupportedLength() as its default escalation limit.
  */
 final readonly class Keyspace
 {

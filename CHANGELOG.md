@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `Base64Url` (64), each a fixed-set class extending `AbstractUrlSafeAlphabet`.
 - `Generic` alphabet: any UTF-8 character set passed to the constructor, no URL-safety check, reserves nothing.
 - `LengthPolicy` value object: configurable default length and optional maximum.
-- `Keyspace` with per-length capacity maths and a shared `2^62` ceiling for both strategies.
+- `Keyspace` with per-length capacity maths and the `2^62` ceiling that bounds `PermutationGenerator` lengths.
+  `RandomGenerator` is not bound by it and accepts any length.
 - `FeistelPermutation`: keyed, tweaked Feistel network (FFX-style, 4 rounds by default).
 - `InMemoryCounterStore` for tests, single-process use and CLI scripts.
 - `PdoCounterStore` with atomic per-length counters and support for MySQL, PostgreSQL, SQL Server, and SQLite.
